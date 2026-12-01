@@ -1,0 +1,7 @@
+{
+  "id": "agy-taskboard",
+  "name": "AGY Taskboard",
+  "url": "http://127.0.0.1:19900",
+  "startCommand": ["/bin/sh", "${PLUGIN_ROOT}/scripts/start-server.sh"],
+  "description": "Local taskboard (Phase 1 placeholder; UI in Phase 2)"
+}

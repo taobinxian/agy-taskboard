@@ -1,13 +1,59 @@
 # agy-taskboard
 
-面向 **Antigravity (`agy`) + Codex (`codex`) 双执行体** 的本地任务看板与可视化分支工作流中枢。
+面向 Antigravity (`agy`) 与 Codex (`codex`) 的本地任务看板与分支工作流中枢。架构真源：[docs/DESIGN.md](docs/DESIGN.md)。
 
-## 核心能力
-- **五列议题看板（V1）**：`积压事项 (Backlog)` → `待办事项 (Todo)` → `进行中 (In Progress)` → `审核中 (Review)` → `已完成 (Done)`
-- **按卡选执行体**：每张任务卡可自由指定交给 **Antigravity** 或 **Codex** 执行，支持独立限流冷却与自动巡检
-- **跨对话索引与审核打回**：每轮运行绑定底层 `conversation_id` / `thread_id`，卡片详情页可查看跨对话记录并评论打回迭代
-- **可视化分支流程画布（V2）**：支持 `Agent` / `Review` / `Condition` / `Merge` / `Shell` / `Human Gate` / `Feishu Notify` 节点编排与实时运行观测
-- **静默输入采集器（V2）**：支持 Webhook、GitHub Issues、本地 Markdown 收件箱定时静默采集进入 `Backlog`（强制人工审核后才进 `Todo`）
-- **三端互通**：独立浏览器 Web UI + Antigravity Desktop 原生 Sidecar + MCP Server（对话与飞书群直接读写看板）
+Phase 1 已实现：多项目与五列任务 API、SQLite WAL 持久化、按卡选择执行体、运行/评论/返工/跨对话记录、独立限流冷却、DAG 七种节点、静默采集、SSE、7 个 MCP stdio 工具及未激活的插件骨架。React 前端留待 Phase 2。
 
-详细架构与接口契约见 [docs/DESIGN.md](./docs/DESIGN.md)。
+## 运行
+
+要求 Node.js 26（使用内置 `node:sqlite`），不需要 C++ 数据库扩展。
+
+```sh
+npm ci
+npm run build
+npm test
+npm run typecheck
+npm run smoke
+npm start
+```
+
+默认仅监听 `http://127.0.0.1:19900`，首页当前显示 Phase 1 占位页。服务器可静态托管 `packages/web/dist`，为 Phase 2 预留 SPA 回退。
+
+| 环境变量                       | 默认值 / 用途                                                    |
+| ------------------------------ | ---------------------------------------------------------------- |
+| `PORT`                         | `19900`（`0` 可自动选择空闲端口）                                |
+| `AGY_TASKBOARD_DB`             | `~/.agy-taskboard/taskboard.db`                                  |
+| `AGY_TASKBOARD_URL`            | MCP 连接地址，默认 `http://127.0.0.1:19900`                      |
+| `AGY_TASKBOARD_FEISHU_WEBHOOK` | 可选通知地址；也可通过 `/api/settings` 配置 `feishu_webhook_url` |
+
+运行日志和 Git worktree 位于数据库同级 `runs/`、`worktrees/`。首次启动创建 `LOCAL` 项目，工作区为启动进程的当前目录，并创建 Codex 实现 → AGY 审查 → True 通知 / False 人工返工示例。Ctrl-C/SIGTERM 会停止采集、终止执行进程并关闭连接和数据库。
+
+## 任务与工作流
+
+通过 `POST /api/tasks` 传入 `project_id`、`title`、`executor: codex | antigravity`。默认进入 `backlog`，经人工筛选后 PATCH 为 `todo`，巡检器自动派发；`POST /api/tasks/:id/run` 可立即运行。不能直接伪造 `in_progress`，运行中改属性需先取消；返工评论会先停止当前运行，再回到 `todo`。
+
+`request_rework` 评论支持 `resumeSession: true`，携带最近三轮交付摘要和所有评论续跑同执行体会话。`GET /api/tasks/:id` 返回 `runs`、`comments`、`relations` 和最近的 `workflowRun`；`GET /api/runs/:id/transcript` 返回结构化消息、工具调用、来源路径和续聊命令。
+
+前后端字段统一使用设计中的 snake_case。`labels_json`、`graph_json`、`config_json`、`input_json`、`output_json` 在 HTTP 中传数组/对象，SQLite 中存 JSON 文本；`enabled`、`use_worktree` 在 HTTP 中传布尔值。
+
+流程 `graph_json` 契约示例见 [docs/PHASE1.md](docs/PHASE1.md)。节点类型：`agent`、`review`、`condition`、`merge`、`shell`、`human_gate`、`notify`。条件边必须写 `branch: "true" | "false"`；其它边不写 branch。条件支持字段路径、字符串/布尔/数字/null、比较符、`&&`、`||`、`!` 与括号，不执行 JavaScript。未命中分支记为 skipped，合流等待所有上游结算。
+
+人工卡点将流程暂停、任务置为 review，使用 `POST /api/workflow-runs/:id/resume` 或 approve 评论继续。服务重启保留人工卡点；中断的实际执行标为 failed 并将卡片留在 review，避免重复执行外部操作。
+
+## 静默采集与 MCP
+
+`POST /api/intakes` 支持 `webhook`、`github_issues`、`local_markdown_dir`。Webhook 条目要求 `source_ref`、`title`，可选 `description`；配置 token 后需要 `x-intake-token`。所有采集结果强制 backlog，以项目与 source_ref 去重。GitHub 过滤 PR 并翻页，本地目录读取直接子级 `.md` 普通文件，以绝对路径去重。采集失败与重复记录保存在 intake_logs 中。
+
+定时源默认每 60 秒拉取，设置 `config_json.interval_sec` 修改。`cron_expr` 为保留字段，本轮显式拒绝非空表达式；`rss_or_json` 不在本轮已实现类型内。
+
+```sh
+node packages/mcp/dist/index.js
+```
+
+MCP 使用官方 SDK 的 stdio transport，标准输出只用于协议。工具清单与完整 REST 路由见 [DESIGN.md 第 5、6 节](docs/DESIGN.md)。
+
+`plugin/` 包含 manifest、MCP 配置、规则、Sidecar 配置和启动脚本。`${PLUGIN_ROOT}` 是待宿主联调确认的路径替换值；本轮没有写入 `~/.gemini/config/` 或安装/激活插件。
+
+## 验证边界
+
+自动化测试通过 Mock 验证调度策略，并用真正的本地子进程测试 CLI JSONL 解析、会话 ID、日志、额度错误和强停。MCP 通过官方客户端完成协议握手与全部工具调用。适配器参数另以本机 CLI `--help` 核对；没有调用真实模型执行任务、发送飞书通知或连接私人 GitHub 仓库。插件/Sidecar 宿主激活与前端实景验收属于 Phase 2。

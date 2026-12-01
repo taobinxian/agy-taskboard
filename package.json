@@ -1,0 +1,30 @@
+{
+  "name": "agy-taskboard",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/*",
+    "plugin"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/shared packages/server packages/mcp",
+    "typecheck": "tsc -b packages/shared packages/server packages/mcp --pretty false",
+    "test": "node --test tests/*.test.mjs",
+    "start": "node packages/server/dist/index.js",
+    "pretest": "npm run build",
+    "format:check": "prettier --check \"packages/*/src/**/*.ts\" \"tests/*.mjs\"",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "zod": "^3.25.0"
+  }
+}
