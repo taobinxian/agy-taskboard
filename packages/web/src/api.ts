@@ -25,6 +25,51 @@ export interface Intake extends IntakeSource {
     created_at: string;
   }[];
 }
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+export interface ModelCatalog {
+  antigravity: { defaultModel: string; models: ModelOption[] };
+  codex: { defaultModel: string; models: ModelOption[] };
+}
+export const DEFAULT_MODEL_CATALOG: ModelCatalog = {
+  antigravity: {
+    defaultModel: "gemini-4-neon-high",
+    models: [
+      { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+      { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)" },
+      { id: "gemini-4-neon-medium", label: "Gemini 4 Neon (Medium)" },
+      { id: "gemini-4-neon-low", label: "Gemini 4 Neon (Low)" },
+      { id: "gemini-4-carbon-high", label: "Gemini 4 Carbon (High)" },
+      { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+      { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)" },
+      { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 (High)" },
+      { id: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" },
+    ],
+  },
+  codex: {
+    defaultModel: "gpt-6.2-sol",
+    models: [
+      { id: "gpt-6.2-sol", label: "gpt-6.2-sol（当前默认）" },
+      { id: "gpt-6.1-sol", label: "gpt-6.1-sol" },
+      { id: "gpt-6-astra", label: "gpt-6-astra" },
+      { id: "gpt-6.1-terra", label: "gpt-6.1-terra" },
+      { id: "gpt-6-sol", label: "gpt-6-sol" },
+      { id: "gpt-5.6-sol", label: "gpt-5.6-sol" },
+    ],
+  },
+};
+let cachedModels: Promise<ModelCatalog> | null = null;
+export function fetchModelCatalog(): Promise<ModelCatalog> {
+  if (!cachedModels) {
+    cachedModels = api<ModelCatalog>("/models").catch(() => {
+      cachedModels = null;
+      return DEFAULT_MODEL_CATALOG;
+    });
+  }
+  return cachedModels;
+}
 export interface Transcript {
   messages: {
     role: string;

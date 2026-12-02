@@ -30,7 +30,14 @@ import {
   type Transcript,
   type WorkflowDetail,
 } from "./api";
-import { Modal, Field, ExecutorBadge, StatusDot, copy } from "./ui";
+import {
+  Modal,
+  Field,
+  ExecutorBadge,
+  StatusDot,
+  ModelSelect,
+  copy,
+} from "./ui";
 import type { Mutate } from "./forms";
 export function TaskDetailView({
   id,
@@ -443,7 +450,9 @@ export function TaskDetailView({
             <Field label="执行体">
               <select
                 value={task.executor}
-                onChange={(e) => void patch({ executor: e.target.value })}
+                onChange={(e) =>
+                  void patch({ executor: e.target.value, model: null })
+                }
               >
                 {executors.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -453,14 +462,10 @@ export function TaskDetailView({
               </select>
             </Field>
             <Field label="模型">
-              <input
-                key={`model-${task.model}`}
-                defaultValue={task.model ?? ""}
-                placeholder="项目默认"
-                onBlur={(e) => {
-                  if (e.target.value !== (task.model ?? ""))
-                    void patch({ model: e.target.value || null });
-                }}
+              <ModelSelect
+                executor={task.executor}
+                value={task.model ?? ""}
+                onChange={(v) => void patch({ model: v || null })}
               />
             </Field>
             <Field label="推理档位">

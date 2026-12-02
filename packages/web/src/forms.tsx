@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
 import type { Project, Workflow } from "@agy-taskboard/shared";
-import { Modal, Field, Submit } from "./ui";
+import { Modal, Field, Submit, ModelSelect } from "./ui";
 import { statuses, priorities, executors, api } from "./api";
 export type Mutate = (
   path: string,
@@ -22,6 +22,10 @@ export function TaskForm({
   mutate: Mutate;
 }) {
   const [busy, setBusy] = useState(false);
+  const [executor, setExecutor] = useState<"antigravity" | "codex">(
+    project.default_executor,
+  );
+  const [model, setModel] = useState("");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -104,7 +108,11 @@ export function TaskForm({
                   type="radio"
                   name="executor"
                   value={id}
-                  defaultChecked={project.default_executor === id}
+                  checked={executor === id}
+                  onChange={() => {
+                    setExecutor(id);
+                    setModel("");
+                  }}
                 />
                 <span>{id === "codex" ? "⌘" : "✧"}</span>
                 <strong>{name}</strong>
@@ -118,7 +126,12 @@ export function TaskForm({
           </fieldset>
           <div className="form-grid">
             <Field label="模型（可选）">
-              <input name="model" placeholder="使用项目默认模型" />
+              <ModelSelect
+                name="model"
+                executor={executor}
+                value={model}
+                onChange={setModel}
+              />
             </Field>
             <Field label="推理档位">
               <select name="effort" defaultValue="">

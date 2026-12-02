@@ -34,7 +34,7 @@ import {
   type WorkflowDetail,
 } from "./api";
 import { insertNode, layout, makeNode, nodeTypes, nodeNames } from "./graph";
-import { Modal, Field, ExecutorBadge, Empty, Submit } from "./ui";
+import { Modal, Field, ExecutorBadge, Empty, Submit, ModelSelect } from "./ui";
 import type { Mutate } from "./forms";
 const icons = {
   agent: Bot,
@@ -602,6 +602,7 @@ export function WorkflowView({
                               ...active,
                               executor: e.target.value as
                                 "codex" | "antigravity",
+                              model: undefined,
                             })
                           }
                         >
@@ -613,13 +614,14 @@ export function WorkflowView({
                         </select>
                       </Field>
                       <Field label="模型">
-                        <input
+                        <ModelSelect
+                          executor={active.executor ?? "antigravity"}
                           value={active.model ?? ""}
-                          placeholder="继承卡片模型"
-                          onChange={(e) =>
+                          emptyLabel="继承卡片 / 默认模型"
+                          onChange={(v) =>
                             change({
                               ...active,
-                              model: e.target.value || undefined,
+                              model: v || undefined,
                             })
                           }
                         />

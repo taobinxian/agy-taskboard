@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   X,
   Sparkles,
@@ -7,6 +7,11 @@ import {
   Inbox,
   LoaderCircle,
 } from "lucide-react";
+import {
+  DEFAULT_MODEL_CATALOG,
+  fetchModelCatalog,
+  type ModelCatalog,
+} from "./api";
 export function ExecutorBadge({ executor }: { executor: string }) {
   return (
     <span className={`executor ${executor}`}>
@@ -112,6 +117,50 @@ export function Field({
       {children}
       {hint && <small>{hint}</small>}
     </label>
+  );
+}
+export function ModelSelect({
+  executor,
+  value,
+  onChange,
+  name,
+  emptyLabel,
+}: {
+  executor: "antigravity" | "codex";
+  value: string;
+  onChange: (value: string) => void;
+  name?: string;
+  emptyLabel?: string;
+}) {
+  const [catalog, setCatalog] = useState<ModelCatalog>(DEFAULT_MODEL_CATALOG);
+  useEffect(() => {
+    let alive = true;
+    void fetchModelCatalog().then((data) => {
+      if (alive) setCatalog(data);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const entry = catalog[executor] ?? catalog.antigravity;
+  const hasCurrent =
+    !value || entry.models.some((option) => option.id === value);
+  return (
+    <select
+      name={name}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">
+        {emptyLabel ?? `使用默认（${entry.defaultModel}）`}
+      </option>
+      {!hasCurrent && <option value={value}>{value}（已保存）</option>}
+      {entry.models.map((option) => (
+        <option key={option.id} value={option.id}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   );
 }
 export function Empty({

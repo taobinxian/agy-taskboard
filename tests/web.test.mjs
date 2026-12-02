@@ -33,6 +33,13 @@ test("built React app, JS/CSS assets and deep SPA route are served by the real b
   assert.equal(await deep.text(), html);
   const missing = await fetch(base + "/assets/does-not-exist.js");
   assert.equal(missing.status, 404);
+  const modelsRes = await fetch(base + "/api/models");
+  assert.equal(modelsRes.status, 200);
+  const models = await modelsRes.json();
+  assert.ok(models.antigravity.defaultModel);
+  assert.ok(models.antigravity.models.length > 0);
+  assert.ok(models.codex.defaultModel);
+  assert.ok(models.codex.models.length > 0);
   const { GraphSchema } = await import("../packages/shared/dist/index.js");
   assert.ok(GraphSchema);
 });

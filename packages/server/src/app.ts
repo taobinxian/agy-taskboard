@@ -24,6 +24,7 @@ import { Store, now } from "./db/client.js";
 import { Events } from "./events.js";
 import { Dispatcher } from "./engine/dispatcher.js";
 import { CollectorManager } from "./intake/collector-manager.js";
+import { getAvailableModels } from "./executors/models.js";
 import { AntigravityAdapter } from "./executors/antigravity.js";
 import { CodexAdapter } from "./executors/codex.js";
 import { transcript } from "./executors/transcript.js";
@@ -166,6 +167,10 @@ export function createApp(options: Options) {
       }
       if (resource === "health" && method === "GET")
         result = { ok: true, version: "0.1.0", service: "agy-taskboard" };
+      else if (resource === "models" && method === "GET")
+        result = await getAvailableModels(
+          url.searchParams.get("refresh") === "1",
+        );
       else if (resource === "dispatcher") {
         if (method === "GET" && id === "status") result = dispatcher.status();
         else if (method === "POST") {
