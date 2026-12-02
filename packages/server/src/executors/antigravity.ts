@@ -12,6 +12,11 @@ const TIERED_MODEL_PREFIXES = [
   "claude-sonnet-5-5",
 ];
 
+const DEFAULT_AGY_MODEL =
+  process.env.AGY_DEFAULT_MODEL?.trim() ||
+  process.env.AGY_MODEL?.trim() ||
+  "gemini-4-neon-high";
+
 function resolveModelArgs(
   model?: string | null,
   effort?: string | null,
@@ -19,9 +24,9 @@ function resolveModelArgs(
 ): string[] {
   const m = model?.trim() || "";
   const e = omitEffort ? "" : effort?.trim() || "";
-  if (!m && !e) return [];
-  // When model is omitted but effort is chosen, pick the corresponding default flagship tier
-  // instead of passing bare --effort (which agy rejects on models without separate effort support).
+  // Always pass a valid --model when omitted so stale ~/.gemini/antigravity-cli/settings.json
+  // entries never trigger "plan model not specified; you must specify a valid model".
+  if (!m && !e) return ["--model", DEFAULT_AGY_MODEL];
   if (!m && e) return ["--model", `gemini-4-neon-${e}`];
   if (!e) return ["--model", m];
   if (/-(low|medium|high|xhigh)$/i.test(m)) return ["--model", m];

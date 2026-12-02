@@ -993,7 +993,7 @@ console.log(JSON.stringify({ event: "result", result: { conversation_id: "conv-r
   });
   assert.equal(r2.output, "OK:custom-model");
 
-  // 3. No model and no effort runs default cleanly
+  // 3. No model and no effort falls back to explicit valid default model
   const r3 = await adapter.run({
     executor: "antigravity",
     prompt: "hi",
@@ -1004,5 +1004,5 @@ console.log(JSON.stringify({ event: "result", result: { conversation_id: "conv-r
     signal: new AbortController().signal,
     onChunk: () => {},
   });
-  assert.equal(r3.output, "OK:default");
+  assert.equal(r3.output, "OK:gemini-4-neon-high");
 });
