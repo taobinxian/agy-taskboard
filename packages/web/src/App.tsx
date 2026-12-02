@@ -703,7 +703,7 @@ export function App() {
       {newProject && (
         <ProjectForm
           workspace={
-            project?.workspace_path ?? "/Users/taobinxian/开发/gitRepo"
+            project?.workspace_path ?? "/path/to/workspace"
           }
           mutate={mutate}
           onCreated={setProjectId}
