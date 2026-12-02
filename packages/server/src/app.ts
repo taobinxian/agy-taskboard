@@ -120,6 +120,20 @@ export function createApp(options: Options) {
           path = resolve(web, "." + url.pathname);
         if (path !== resolve(web) && !path.startsWith(resolve(web) + sep))
           throw Object.assign(new Error("Not found"), { status: 404 });
+        if (
+          extname(path) &&
+          !(() => {
+            try {
+              return statSync(path).isFile();
+            } catch {
+              return false;
+            }
+          })()
+        ) {
+          res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Not found");
+          return;
+        }
         let target = path;
         try {
           if (!statSync(target).isFile()) target = resolve(web, "index.html");
@@ -151,7 +165,7 @@ export function createApp(options: Options) {
         return;
       }
       if (resource === "health" && method === "GET")
-        result = { ok: true, version: "0.1.0" };
+        result = { ok: true, version: "0.1.0", service: "agy-taskboard" };
       else if (resource === "dispatcher") {
         if (method === "GET" && id === "status") result = dispatcher.status();
         else if (method === "POST") {
@@ -234,7 +248,9 @@ export function createApp(options: Options) {
               store.list("workflow_runs", { task_id: id }).at(-1) ?? null,
           };
         } else if (id && !action && method === "PATCH") {
-          guardTask(id);
+          const positionOnly =
+            Object.keys(body).length === 1 && Object.hasOwn(body, "position");
+          if (!positionOnly) guardTask(id);
           const patch = TaskInput.omit({
             project_id: true,
             source_type: true,
@@ -247,7 +263,8 @@ export function createApp(options: Options) {
           const paused = store
             .list<WorkflowRun>("workflow_runs", { task_id: id })
             .some((w) => w.status === "paused");
-          if (paused) throw conflict("Resume or cancel paused workflow first");
+          if (paused && !positionOnly)
+            throw conflict("Resume or cancel paused workflow first");
           result = store.update("tasks", id, { ...patch, updated_at: now() });
           events.publish("task.updated", result);
         } else if (id && !action && method === "DELETE") {

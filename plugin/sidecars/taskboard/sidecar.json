@@ -1,7 +1,18 @@
 {
-  "id": "agy-taskboard",
-  "name": "AGY Taskboard",
-  "url": "http://127.0.0.1:19900",
-  "startCommand": ["/bin/sh", "${PLUGIN_ROOT}/scripts/start-server.sh"],
-  "description": "Local taskboard (Phase 1 placeholder; UI in Phase 2)"
+  "command": "/bin/sh",
+  "args": ["../../scripts/start-server.sh"],
+  "display_name": "AGY Taskboard",
+  "description": "Antigravity + Codex local task workspace",
+  "has_web_ui": true,
+  "restart_policy": "always",
+  "ui_config": {
+    "display_name": "AGY Taskboard",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "AGY Taskboard"
+      }
+    ]
+  }
 }

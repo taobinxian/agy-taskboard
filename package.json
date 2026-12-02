@@ -10,12 +10,12 @@
     "plugin"
   ],
   "scripts": {
-    "build": "tsc -b packages/shared packages/server packages/mcp",
-    "typecheck": "tsc -b packages/shared packages/server packages/mcp --pretty false",
+    "build": "tsc -b packages/shared packages/server packages/mcp && npm run build -w @agy-taskboard/web",
+    "typecheck": "tsc -b packages/shared packages/server packages/mcp --pretty false && npm run typecheck -w @agy-taskboard/web",
     "test": "node --test tests/*.test.mjs",
     "start": "node packages/server/dist/index.js",
     "pretest": "npm run build",
-    "format:check": "prettier --check \"packages/*/src/**/*.ts\" \"tests/*.mjs\"",
+    "format:check": "prettier --check \"packages/*/src/**/*.{ts,tsx,css}\" \"tests/*.mjs\"",
     "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {

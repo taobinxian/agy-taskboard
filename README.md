@@ -2,7 +2,7 @@
 
 面向 Antigravity (`agy`) 与 Codex (`codex`) 的本地任务看板与分支工作流中枢。架构真源：[docs/DESIGN.md](docs/DESIGN.md)。
 
-Phase 1 已实现：多项目与五列任务 API、SQLite WAL 持久化、按卡选择执行体、运行/评论/返工/跨对话记录、独立限流冷却、DAG 七种节点、静默采集、SSE、7 个 MCP stdio 工具及未激活的插件骨架。React 前端留待 Phase 2。
+Phase 1 已实现：多项目与五列任务 API、SQLite WAL 持久化、按卡选择执行体、运行/评论/返工/跨对话记录、独立限流冷却、DAG 七种节点、静默采集、SSE、7 个 MCP stdio 工具及未激活的插件骨架。Phase 2 已接入 React 19 + Vite + Tailwind 工作台：五列看板、70/30 任务详情与跨对话、分支流程画布、静默采集与系统设置，支持浅/深色和 Sidecar 窄屏。
 
 ## 运行
 
@@ -17,7 +17,7 @@ npm run smoke
 npm start
 ```
 
-默认仅监听 `http://127.0.0.1:19900`，首页当前显示 Phase 1 占位页。服务器可静态托管 `packages/web/dist`，为 Phase 2 预留 SPA 回退。
+默认仅监听 `http://127.0.0.1:19900`，首页直接打开完整任务工作台。服务器静态托管 `packages/web/dist`，支持 SPA 深层路由回退。
 
 | 环境变量                       | 默认值 / 用途                                                    |
 | ------------------------------ | ---------------------------------------------------------------- |
@@ -52,8 +52,19 @@ node packages/mcp/dist/index.js
 
 MCP 使用官方 SDK 的 stdio transport，标准输出只用于协议。工具清单与完整 REST 路由见 [DESIGN.md 第 5、6 节](docs/DESIGN.md)。
 
-`plugin/` 包含 manifest、MCP 配置、规则、Sidecar 配置和启动脚本。`${PLUGIN_ROOT}` 是待宿主联调确认的路径替换值；本轮没有写入 `~/.gemini/config/` 或安装/激活插件。
+`plugin/` 包含 manifest、MCP 配置、规则、Sidecar 配置和启动脚本。`${PLUGIN_ROOT}` 是待宿主联调确认的路径替换值；Sidecar 清单已对齐原生字段，启动脚本可复用已有健康服务；本轮没有写入 `~/.gemini/config/` 或安装/激活插件。
 
 ## 验证边界
 
-自动化测试通过 Mock 验证调度策略，并用真正的本地子进程测试 CLI JSONL 解析、会话 ID、日志、额度错误和强停。MCP 通过官方客户端完成协议握手与全部工具调用。适配器参数另以本机 CLI `--help` 核对；没有调用真实模型执行任务、发送飞书通知或连接私人 GitHub 仓库。插件/Sidecar 宿主激活与前端实景验收属于 Phase 2。
+自动化测试通过 Mock 验证调度策略，并用真正的本地子进程测试 CLI JSONL 解析、会话 ID、日志、额度错误和强停。MCP 通过官方客户端完成协议握手与全部工具调用。适配器参数另以本机 CLI `--help` 核对；没有调用真实模型执行任务、发送飞书通知或连接私人 GitHub 仓库。插件/Sidecar 宿主激活仍由人工复核后进行。Phase 2 的浏览器截图与交互验收见 [PHASE2-ACCEPTANCE.md](docs/PHASE2-ACCEPTANCE.md)。
+
+## 前端开发与隔离视觉验收
+
+```sh
+npm run dev -w @agy-taskboard/web
+node scripts/visual-fixture.mjs
+```
+
+Vite 开发服务将 /api 代理至 127.0.0.1:19900。视觉验收服务默认监听 19901，使用临时数据库、Mock 双执行体与明确的 QA 数据，不接触真实任务库或调用真实模型，也不发送飞书通知；退出后自动清理。正式启动仍用 npm start。
+
+看板的运行中卡片允许调整 position，状态与执行属性仍保持锁定；把其它卡片拖入进行中会调用真实运行接口。工作流支持连线插入步骤、显式连接、DAG 校验及自动保存，快速离开编辑器时也会提交有效修改。

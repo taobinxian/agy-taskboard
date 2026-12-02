@@ -61,8 +61,15 @@ try {
   console.log("GET /api/events → 200 SSE connected");
   const page = await fetch(base + "/");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Phase 1/);
-  console.log("GET / → 200 Phase 1 placeholder");
+  const html = await page.text();
+  assert.match(html, /<div id="root"><\/div>/);
+  const js = html.match(/src="([^"]+\.js)"/)[1];
+  const asset = await fetch(base + js);
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers.get("content-type"), /javascript/);
+  const deep = await fetch(base + "/projects/local/workflows");
+  assert.equal(await deep.text(), html);
+  console.log("GET / + JS asset + SPA deep route → 200 React app");
   child.kill("SIGTERM");
   const exit = await Promise.race([
     exited,

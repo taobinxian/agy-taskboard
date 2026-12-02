@@ -1,0 +1,96 @@
+import type {
+  Task,
+  TaskRun,
+  TaskComment,
+  TaskRelation,
+  WorkflowRun,
+  NodeRun,
+  IntakeSource,
+} from "@agy-taskboard/shared";
+export interface TaskDetail extends Task {
+  runs: TaskRun[];
+  comments: TaskComment[];
+  relations: TaskRelation[];
+  workflowRun: WorkflowRun | null;
+}
+export interface WorkflowDetail extends WorkflowRun {
+  node_runs: NodeRun[];
+}
+export interface Intake extends IntakeSource {
+  logs: {
+    id: string;
+    status: string;
+    source_ref: string | null;
+    error_message: string | null;
+    created_at: string;
+  }[];
+}
+export interface Transcript {
+  messages: {
+    role: string;
+    timestamp: string | null;
+    text: string;
+    toolCalls: unknown[];
+  }[];
+  resumeCommand: string | null;
+  source: string | null;
+}
+export async function api<T = unknown>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch("/api" + path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = data.error;
+    throw new Error(
+      Array.isArray(error)
+        ? error
+            .map(
+              (e: { path: string[]; message: string }) =>
+                `${e.path.join(".")}: ${e.message}`,
+            )
+            .join("；")
+        : (error ?? `HTTP ${response.status}`),
+    );
+  }
+  return data;
+}
+export const statuses = [
+  ["backlog", "积压事项"],
+  ["todo", "待办事项"],
+  ["in_progress", "进行中"],
+  ["review", "审核中"],
+  ["done", "已完成"],
+] as const;
+export const priorities = [
+  ["urgent", "紧急"],
+  ["high", "高"],
+  ["medium", "中"],
+  ["low", "低"],
+  ["none", "无优先级"],
+] as const;
+export const executors = [
+  ["antigravity", "Antigravity"],
+  ["codex", "Codex"],
+] as const;
+export const date = (value: string | null) =>
+  value
+    ? new Date(value).toLocaleString("zh-CN", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "—";
+export const duration = (start: string | null, end: string | null) =>
+  start
+    ? `${Math.max(0, Math.round(((end ? Date.parse(end) : Date.now()) - Date.parse(start)) / 1000))} 秒`
+    : "未开始";
