@@ -28,7 +28,7 @@ import type {
   Workflow,
   DispatcherStatus,
 } from "@agy-taskboard/shared";
-import { api, statuses, executors, type Intake } from "./api";
+import { api, withSidecarToken, statuses, executors, type Intake } from "./api";
 import { ExecutorBadge, StatusDot, Empty, Loading } from "./ui";
 import { TaskForm, ProjectForm, Settings, type Mutate } from "./forms";
 import { TaskDetailView } from "./TaskDetail";
@@ -108,7 +108,7 @@ export function App() {
   }, [onError]);
   useEffect(() => {
     void refresh();
-    const sse = new EventSource("/api/events");
+    const sse = new EventSource(withSidecarToken("/api/events"));
     let timer: ReturnType<typeof setTimeout>;
     const update = () => {
       clearTimeout(timer);
@@ -702,9 +702,7 @@ export function App() {
       )}
       {newProject && (
         <ProjectForm
-          workspace={
-            project?.workspace_path ?? "/path/to/workspace"
-          }
+          workspace={project?.workspace_path ?? "/path/to/workspace"}
           mutate={mutate}
           onCreated={setProjectId}
           onClose={() => setNewProject(false)}

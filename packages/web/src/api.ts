@@ -35,15 +35,26 @@ export interface Transcript {
   resumeCommand: string | null;
   source: string | null;
 }
+const sidecarToken =
+  typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("token")
+    : null;
+export function withSidecarToken(url: string) {
+  if (!sidecarToken) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(sidecarToken)}`;
+}
 export async function api<T = unknown>(
   path: string,
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch("/api" + path, {
+  const response = await fetch(withSidecarToken("/api" + path), {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(sidecarToken ? { "X-Sidecar-Token": sidecarToken } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });

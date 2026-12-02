@@ -192,3 +192,111 @@ test("Sidecar reuses a healthy taskboard and stopping the wrapper leaves that se
   assert.equal(health.status, 200);
   assert.equal((await health.json()).service, "agy-taskboard");
 });
+
+test("Sidecar bridge binds ANTIGRAVITY_SIDECAR_WEB_PORT, enforces UI token, rewrites HTML assets, and proxies API/SSE", async (t) => {
+  const { spawn } = await import("node:child_process");
+  const { createServer } = await import("node:net");
+  const freePort = () =>
+    new Promise((resolve, reject) => {
+      const s = createServer();
+      s.listen(0, "127.0.0.1", () => {
+        const p = s.address().port;
+        s.close((err) => (err ? reject(err) : resolve(p)));
+      });
+    });
+  const dir = mkdtempSync(join(tmpdir(), "agy-sidecar-web-"));
+  const app = createApp({ store: new Store(":memory:"), dataDir: dir });
+  await app.listen(0);
+  const upstreamPort = app.server.address().port;
+  const sidecarPort = await freePort();
+  const token = "sidecar-test-token";
+  const child = spawn("/bin/sh", ["plugin/scripts/start-server.sh"], {
+    env: {
+      ...process.env,
+      PORT: String(upstreamPort),
+      ANTIGRAVITY_SIDECAR_WEB_PORT: String(sidecarPort),
+      ANTIGRAVITY_SIDECAR_UI_TOKEN: token,
+      AGY_TASKBOARD_DB: join(dir, "unused.db"),
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const exited = new Promise((resolve) =>
+    child.once("exit", (code, signal) => resolve({ code, signal })),
+  );
+  let stdout = "",
+    stderr = "";
+  child.stderr.on("data", (d) => (stderr += d));
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null)
+      child.kill("SIGTERM");
+    await exited;
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("Sidecar bridge did not listen: " + stderr)),
+      5000,
+    );
+    child.stdout.on("data", (d) => {
+      stdout += d;
+      if (stdout.includes(`[sidecar] listening on 127.0.0.1:${sidecarPort}`)) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.once("exit", () => {
+      clearTimeout(timer);
+      reject(new Error("Bridge exited early: " + stderr));
+    });
+  });
+  const base = `http://127.0.0.1:${sidecarPort}`;
+  const htmlRes = await fetch(`${base}/?token=${token}`);
+  assert.equal(htmlRes.status, 200);
+  const html = await htmlRes.text();
+  assert.match(html, /<div id="root"><\/div>/);
+  assert.match(html, new RegExp(`\\.js\\?token=${token}`));
+
+  const preload = await fetch(`${base}/preload.js`);
+  assert.equal(preload.status, 200);
+
+  const project = app.store.list("projects")[0];
+  const unauth = await fetch(`${base}/api/tasks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_id: project.id, title: "No token" }),
+  });
+  assert.equal(unauth.status, 401);
+
+  const created = await fetch(`${base}/api/tasks`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Sidecar-Token": token,
+      Origin: "plugin://antigravity",
+    },
+    body: JSON.stringify({
+      project_id: project.id,
+      title: "Created via Sidecar",
+    }),
+  });
+  assert.equal(created.status, 200);
+  assert.equal((await created.json()).title, "Created via Sidecar");
+
+  const ac = new AbortController();
+  const sse = await fetch(`${base}/api/events?token=${token}`, {
+    signal: ac.signal,
+  });
+  assert.equal(sse.status, 200);
+  const reader = sse.body.getReader();
+  const first = await reader.read();
+  assert.match(new TextDecoder().decode(first.value), /: connected/);
+  ac.abort();
+
+  child.kill("SIGTERM");
+  assert.equal((await exited).code, 0);
+  assert.equal(
+    (await fetch(`http://127.0.0.1:${upstreamPort}/api/health`)).status,
+    200,
+  );
+});
