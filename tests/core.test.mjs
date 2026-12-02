@@ -918,3 +918,91 @@ test("non-coding task claimed by Antigravity completes directly without invoking
   assert.ok(s.app.dispatcher.status().cooldowns.codex.remaining_ms > 0);
   assert.equal(s.app.dispatcher.status().cooldowns.antigravity.remaining_ms, 0);
 });
+
+test("AntigravityAdapter omits --mode auto, maps bare effort cleanly, retries unsupported --effort, and parses real stream-json result.response", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agy-adapter-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fake = join(dir, "fake-agy.mjs");
+  writeFileSync(
+    fake,
+    `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args.includes("--mode")) {
+  console.error("unexpected --mode flag");
+  process.exit(2);
+}
+if (args.includes("--effort")) {
+  console.error('error: invalid model selection (--model "custom" --effort "high"): --effort is not supported for the current model');
+  process.exit(1);
+}
+const modelIdx = args.indexOf("--model");
+const model = modelIdx >= 0 ? args[modelIdx + 1] : "default";
+console.log(JSON.stringify({ event: "init", conversation_id: "conv-real-1" }));
+console.log(JSON.stringify({ event: "step_update", step_update: { conversation_id: "conv-real-1", step_type: "agent_response", text_delta: "OK:" + model } }));
+console.log(JSON.stringify({ event: "result", result: { conversation_id: "conv-real-1", status: "SUCCESS", response: "OK:" + model + "\\n" } }));
+`,
+  );
+  chmodSync(fake, 0o755);
+  const adapter = new AntigravityAdapter(fake, join(dir, "brain"));
+
+  // 1. Bare effort with no model maps to gemini-4-neon-high without --effort
+  assert.deepEqual(
+    adapter.args({
+      executor: "antigravity",
+      prompt: "hi",
+      cwd: dir,
+      model: null,
+      effort: "high",
+      logPath: join(dir, "1.jsonl"),
+      signal: new AbortController().signal,
+      onChunk: () => {},
+    }),
+    [
+      "-p",
+      "hi",
+      "--output-format",
+      "stream-json",
+      "--dangerously-skip-permissions",
+      "--model",
+      "gemini-4-neon-high",
+    ],
+  );
+  const r1 = await adapter.run({
+    executor: "antigravity",
+    prompt: "hi",
+    cwd: dir,
+    model: null,
+    effort: "high",
+    logPath: join(dir, "1.jsonl"),
+    signal: new AbortController().signal,
+    onChunk: () => {},
+  });
+  assert.equal(r1.sessionId, "conv-real-1");
+  assert.equal(r1.output, "OK:gemini-4-neon-high");
+
+  // 2. Custom model with unsupported --effort automatically retries without --effort
+  const r2 = await adapter.run({
+    executor: "antigravity",
+    prompt: "hi",
+    cwd: dir,
+    model: "custom-model",
+    effort: "high",
+    logPath: join(dir, "2.jsonl"),
+    signal: new AbortController().signal,
+    onChunk: () => {},
+  });
+  assert.equal(r2.output, "OK:custom-model");
+
+  // 3. No model and no effort runs default cleanly
+  const r3 = await adapter.run({
+    executor: "antigravity",
+    prompt: "hi",
+    cwd: dir,
+    model: null,
+    effort: null,
+    logPath: join(dir, "3.jsonl"),
+    signal: new AbortController().signal,
+    onChunk: () => {},
+  });
+  assert.equal(r3.output, "OK:default");
+});

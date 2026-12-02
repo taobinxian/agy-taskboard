@@ -3,41 +3,101 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { runProcess } from "./process.js";
 import type { Adapter, Execution } from "./types.js";
+
+const TIERED_MODEL_PREFIXES = [
+  "gemini-4-neon",
+  "gemini-4-carbon",
+  "gemini-4-hydrogen",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+];
+
+function resolveModelArgs(
+  model?: string | null,
+  effort?: string | null,
+  omitEffort = false,
+): string[] {
+  const m = model?.trim() || "";
+  const e = omitEffort ? "" : effort?.trim() || "";
+  if (!m && !e) return [];
+  // When model is omitted but effort is chosen, pick the corresponding default flagship tier
+  // instead of passing bare --effort (which agy rejects on models without separate effort support).
+  if (!m && e) return ["--model", `gemini-4-neon-${e}`];
+  if (!e) return ["--model", m];
+  if (/-(low|medium|high|xhigh)$/i.test(m)) return ["--model", m];
+  if (TIERED_MODEL_PREFIXES.includes(m)) return ["--model", `${m}-${e}`];
+  return ["--model", m, "--effort", e];
+}
+
 export class AntigravityAdapter implements Adapter {
   constructor(
     private binary = "/opt/homebrew/bin/agy",
     private brain = join(homedir(), ".gemini/antigravity-cli/brain"),
   ) {}
-  args(i: Execution) {
+  args(i: Execution, omitEffort = false) {
     return [
       ...(i.resumeSessionId ? ["-r", i.resumeSessionId] : []),
       "-p",
       i.prompt,
       "--output-format",
       "stream-json",
-      "--mode",
-      "auto",
       "--dangerously-skip-permissions",
-      ...(i.model ? ["--model", i.model] : []),
-      ...(i.effort ? ["--effort", i.effort] : []),
+      ...resolveModelArgs(i.model, i.effort, omitEffort),
     ];
   }
-  async run(i: Execution) {
+  private async runOnce(i: Execution, omitEffort: boolean) {
     let before = new Set<string>();
     try {
       before = new Set(readdirSync(this.brain));
     } catch {}
-    const result = await runProcess(this.binary, this.args(i), i, (v) => ({
-      session: v.conversation_id ?? v.session_id ?? v.data?.conversation_id,
-      text:
-        v.result ??
-        v.text ??
-        v.message?.content
-          ?.filter?.((c: any) => c.type === "text")
-          .map((c: any) => c.text)
-          .join("\n"),
-      error: v.type === "error" || v.is_error ? JSON.stringify(v) : undefined,
-    }));
+    let finalResponse: string | undefined;
+    let deltaOutput = "";
+    const result = await runProcess(
+      this.binary,
+      this.args(i, omitEffort),
+      i,
+      (v) => {
+        const session =
+          v.conversation_id ??
+          v.session_id ??
+          v.result?.conversation_id ??
+          v.step_update?.conversation_id ??
+          v.data?.conversation_id;
+        if (
+          v.event === "step_update" &&
+          v.step_update?.step_type === "agent_response" &&
+          typeof v.step_update?.text_delta === "string"
+        ) {
+          deltaOutput += v.step_update.text_delta;
+        }
+        if (v.event === "result" && typeof v.result?.response === "string") {
+          finalResponse = v.result.response;
+        }
+        const legacyText =
+          typeof v.result === "string"
+            ? v.result
+            : typeof v.text === "string"
+              ? v.text
+              : v.message?.content
+                  ?.filter?.((c: any) => c.type === "text")
+                  .map((c: any) => c.text)
+                  .join("\n");
+        const isResultError =
+          v.event === "result" &&
+          v.result?.status &&
+          v.result.status !== "SUCCESS";
+        const error =
+          v.type === "error" || v.is_error || isResultError
+            ? JSON.stringify(v)
+            : undefined;
+        return { session, text: legacyText, error };
+      },
+    );
+    if (finalResponse !== undefined) {
+      result.output = finalResponse.trim();
+    } else if (!result.output && deltaOutput) {
+      result.output = deltaOutput.trim();
+    }
     if (!result.sessionId) {
       try {
         const newIds = readdirSync(this.brain).filter(
@@ -51,5 +111,18 @@ export class AntigravityAdapter implements Adapter {
       } catch {}
     }
     return result;
+  }
+  async run(i: Execution) {
+    try {
+      return await this.runOnce(i, false);
+    } catch (error) {
+      if (
+        i.effort &&
+        /--effort is not supported|invalid model selection/i.test(String(error))
+      ) {
+        return await this.runOnce(i, true);
+      }
+      throw error;
+    }
   }
 }

@@ -46,7 +46,11 @@ function normalize(v: any): any[] {
       : Array.isArray(p.content)
         ? p.content.map((c: any) => c.text ?? "").join("\n")
         : undefined) ??
-    (typeof v.result === "string" ? v.result : undefined);
+    (typeof v.result === "string"
+      ? v.result
+      : typeof v.result?.response === "string"
+        ? v.result.response
+        : undefined);
   const toolCalls =
     p.tool_calls ??
     (Array.isArray(p.content)
