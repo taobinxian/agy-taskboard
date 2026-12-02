@@ -1,7 +1,9 @@
 {
   "name": "agy-taskboard",
+  "displayName": "AGY Taskboard",
   "version": "0.1.0",
-  "description": "Antigravity + Codex taskboard",
+  "description": "Antigravity + Codex dual-executor taskboard and branching workflow hub",
+  "logo": "assets/logo.svg",
   "mcpConfig": "mcp_config.json",
   "rules": ["rules/AGENTS.md"],
   "sidecars": ["sidecars/taskboard/sidecar.json"]
