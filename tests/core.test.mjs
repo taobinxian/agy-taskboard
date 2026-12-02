@@ -785,3 +785,136 @@ test("notify supports configured Feishu cards and checks business errors", async
     store.close();
   }
 });
+
+test("default Antigravity claim plans coding tasks, delegates to Codex, and follows up progress", async (t) => {
+  const s = await setup(t, {
+    antigravity: [
+      {
+        sessionId: "agy-plan-1",
+        output:
+          '已完成分析：\n```json\n{"is_coding": true, "plan": "修改接口并补测试", "codex_prompt": "实现 /api/ping 并加单测", "acceptance_criteria": ["接口返回 200", "单测通过"]}\n```',
+      },
+      {
+        sessionId: "agy-plan-1",
+        output:
+          '```json\n{"completed": true, "summary": "已核查改动与测试，全部通过", "next_codex_prompt": ""}\n```',
+      },
+    ],
+    codex: [
+      {
+        sessionId: "codex-impl-1",
+        output: "已实现 /api/ping 并通过全部测试。",
+      },
+    ],
+  });
+  const task = await s.request("/tasks", "POST", {
+    project_id: s.project.id,
+    title: "实现健康检查扩展接口",
+    description: "为服务端补齐接口与测试",
+    status: "todo",
+  });
+  assert.equal(task.executor, "antigravity");
+  await s.app.dispatcher.tick();
+  await s.app.dispatcher.idle();
+  assert.equal(s.store.get("tasks", task.id).status, "review");
+  const runs = s.store.runs(task.id);
+  assert.equal(runs.length, 3);
+  assert.deepEqual(
+    runs.map((r) => [r.executor, r.trigger_reason, r.status]),
+    [
+      ["antigravity", "auto_poll", "succeeded"],
+      ["codex", "delegated_coding", "succeeded"],
+      ["antigravity", "progress_followup", "succeeded"],
+    ],
+  );
+  assert.match(s.codex.calls[0].prompt, /修改接口并补测试/);
+  assert.match(s.codex.calls[0].prompt, /实现 \/api\/ping 并加单测/);
+  assert.equal(s.agy.calls[1].resumeSessionId, "agy-plan-1");
+  const comments = s.store.list("task_comments", { task_id: task.id });
+  assert.equal(comments.length, 3);
+  assert.match(comments[0].content, /委派 \*\*Codex\*\* 实施编码/);
+  assert.match(comments[2].content, /已核查改动与测试，全部通过/);
+});
+
+test("Antigravity progress follow-up can trigger bounded automatic Codex rework", async (t) => {
+  const s = await setup(t, {
+    antigravity: [
+      {
+        sessionId: "agy-s2",
+        output:
+          '```json\n{"is_coding": true, "plan": "修复分页边界", "codex_prompt": "修复 limit=0 边界"}\n```',
+      },
+      {
+        sessionId: "agy-s2",
+        output:
+          '```json\n{"completed": false, "summary": "缺少回归测试", "next_codex_prompt": "补充 limit=0 单元测试"}\n```',
+      },
+      {
+        sessionId: "agy-s2",
+        output:
+          '```json\n{"completed": true, "summary": "补修后全部通过", "next_codex_prompt": ""}\n```',
+      },
+    ],
+    codex: [
+      { sessionId: "codex-s2", output: "已修复边界逻辑" },
+      { sessionId: "codex-s2", output: "已补齐 limit=0 回归测试" },
+    ],
+  });
+  const task = await s.request("/tasks", "POST", {
+    project_id: s.project.id,
+    title: "修复分页 bug",
+    status: "todo",
+  });
+  await s.app.dispatcher.tick();
+  await s.app.dispatcher.idle();
+  assert.equal(s.store.get("tasks", task.id).status, "review");
+  const runs = s.store.runs(task.id);
+  assert.equal(runs.length, 5);
+  assert.deepEqual(
+    runs.map((r) => [r.executor, r.trigger_reason]),
+    [
+      ["antigravity", "auto_poll"],
+      ["codex", "delegated_coding"],
+      ["antigravity", "progress_followup"],
+      ["codex", "delegated_coding"],
+      ["antigravity", "progress_followup"],
+    ],
+  );
+  assert.equal(s.codex.calls[1].resumeSessionId, "codex-s2");
+  assert.match(s.codex.calls[1].prompt, /补充 limit=0 单元测试/);
+});
+
+test("non-coding task claimed by Antigravity completes directly without invoking Codex, and coding delegation respects Codex cooldown", async (t) => {
+  const s = await setup(t, {
+    antigravity: [
+      { output: '已完成竞品调研报告。\n```json\n{"is_coding": false}\n```' },
+      {
+        output:
+          '```json\n{"is_coding": true, "plan": "重构表单组件", "codex_prompt": "拆分表单状态"}\n```',
+      },
+    ],
+    codex: [{ error: "429" }],
+  });
+  const research = await s.request("/tasks", "POST", {
+    project_id: s.project.id,
+    title: "整理外贸竞品调研文档",
+    status: "todo",
+  });
+  await s.app.dispatcher.tick();
+  await s.app.dispatcher.idle();
+  assert.equal(s.store.get("tasks", research.id).status, "review");
+  assert.equal(s.codex.calls.length, 0);
+  assert.equal(s.store.runs(research.id).length, 1);
+
+  const coding = await s.request("/tasks", "POST", {
+    project_id: s.project.id,
+    title: "重构前端表单组件",
+    labels_json: ["前端"],
+    status: "todo",
+  });
+  await s.app.dispatcher.tick();
+  await s.app.dispatcher.idle();
+  assert.equal(s.store.get("tasks", coding.id).status, "todo");
+  assert.ok(s.app.dispatcher.status().cooldowns.codex.remaining_ms > 0);
+  assert.equal(s.app.dispatcher.status().cooldowns.antigravity.remaining_ms, 0);
+});

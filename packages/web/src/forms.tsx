@@ -109,7 +109,9 @@ export function TaskForm({
                 <span>{id === "codex" ? "⌘" : "✧"}</span>
                 <strong>{name}</strong>
                 <small>
-                  {id === "codex" ? "编码与工程执行" : "推理与交叉审查"}
+                  {id === "codex"
+                    ? "直连编码执行（跳过规划）"
+                    : "默认领取 · 规划、委派编码与跟进"}
                 </small>
               </label>
             ))}
@@ -267,6 +269,10 @@ export function Settings({
                 feishu_webhook_url: f.get("feishu_webhook_url"),
                 notify_on_review: f.has("notify_on_review"),
                 notify_on_failure: f.has("notify_on_failure"),
+                auto_plan_delegate_coding: f.has("auto_plan_delegate_coding"),
+                max_auto_coding_rework: Number(
+                  f.get("max_auto_coding_rework") ?? 1,
+                ),
               },
               "设置已保存",
             );
@@ -283,20 +289,49 @@ export function Settings({
               />
               自动巡检并执行待办任务
             </label>
+            <label className="check-field">
+              <input
+                type="checkbox"
+                name="auto_plan_delegate_coding"
+                defaultChecked={settings.auto_plan_delegate_coding !== false}
+              />
+              编码任务由 Antigravity 先规划，再委派 Codex 实施并跟进进度
+            </label>
             <div className="form-grid">
               {[
                 ["poll_interval_sec", "巡检间隔（秒）"],
                 ["max_concurrency", "最大并发任务数"],
                 ["rate_limit_backoff_sec", "限流初始退避（秒）"],
+                ["max_auto_coding_rework", "编码自动跟进返工上限"],
               ].map(([key, label]) => (
                 <Field key={key} label={label}>
                   <input
                     type="number"
                     name={key}
-                    defaultValue={settings[key]}
-                    min={key === "max_concurrency" ? 1 : 0.05}
-                    max={key === "max_concurrency" ? 32 : undefined}
-                    step={key === "max_concurrency" ? 1 : 0.05}
+                    defaultValue={
+                      settings[key] ??
+                      (key === "max_auto_coding_rework" ? 1 : undefined)
+                    }
+                    min={
+                      key === "max_concurrency"
+                        ? 1
+                        : key === "max_auto_coding_rework"
+                          ? 0
+                          : 0.05
+                    }
+                    max={
+                      key === "max_concurrency"
+                        ? 32
+                        : key === "max_auto_coding_rework"
+                          ? 5
+                          : undefined
+                    }
+                    step={
+                      key === "max_concurrency" ||
+                      key === "max_auto_coding_rework"
+                        ? 1
+                        : 0.05
+                    }
                     required
                   />
                 </Field>

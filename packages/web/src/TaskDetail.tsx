@@ -673,6 +673,12 @@ function RunPanel({
       <header>
         <strong>第 {run.run_number} 轮</strong>
         <ExecutorBadge executor={run.executor} />
+        {run.trigger_reason === "delegated_coding" && (
+          <span className="run-state">委派编码</span>
+        )}
+        {run.trigger_reason === "progress_followup" && (
+          <span className="run-state">进度跟进</span>
+        )}
         <span className={`run-state ${run.status}`}>{run.status}</span>
         <small>
           <Clock size={11} />

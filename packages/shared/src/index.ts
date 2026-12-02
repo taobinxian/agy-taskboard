@@ -89,6 +89,8 @@ export const TaskRunSchema = z.object({
     "manual_run",
     "review_rework",
     "workflow_node",
+    "delegated_coding",
+    "progress_followup",
   ]),
   prompt_snapshot: z.string(),
   summary: z.string().nullable(),
@@ -302,6 +304,8 @@ export const SettingsPatch = z
     feishu_webhook_url: z.union([z.literal(""), z.string().url()]).optional(),
     notify_on_review: z.boolean().optional(),
     notify_on_failure: z.boolean().optional(),
+    auto_plan_delegate_coding: z.boolean().optional(),
+    max_auto_coding_rework: z.number().int().min(0).max(5).optional(),
   })
   .strict();
 export const DispatcherStatusSchema = z.object({

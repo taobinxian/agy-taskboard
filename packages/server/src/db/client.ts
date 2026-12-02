@@ -66,6 +66,8 @@ PRAGMA user_version=1;
       feishu_webhook_url: "",
       notify_on_review: true,
       notify_on_failure: true,
+      auto_plan_delegate_coding: true,
+      max_auto_coding_rework: 1,
     };
     for (const [key, value] of Object.entries(defaults))
       this.db
@@ -79,16 +81,30 @@ PRAGMA user_version=1;
       });
       this.create("workflows", {
         ...WorkflowInput.parse({
-          name: "Codex → AGY review → branch",
+          name: "AGY 规划 → Codex 编码 → AGY 跟进验收",
           graph_json: {
             nodes: [
+              {
+                id: "plan",
+                type: "agent",
+                executor: "antigravity",
+                promptTemplate:
+                  "请先分析任务并制定详细技术规划与验收标准：\n{{task.title}}\n{{task.description}}",
+              },
               {
                 id: "implement",
                 type: "agent",
                 executor: "codex",
-                promptTemplate: "{{task.description}}",
+                promptTemplate:
+                  "请严格按照以下规划实施编码与测试：\n{{prev.output}}\n\n原始任务：{{task.description}}",
               },
-              { id: "review", type: "review", executor: "antigravity" },
+              {
+                id: "review",
+                type: "review",
+                executor: "antigravity",
+                promptTemplate:
+                  "请对照规划跟进核查 Codex 的实现进度与验收标准：\n规划：{{steps.plan.output}}\n实现：{{steps.implement.output}}",
+              },
               {
                 id: "check",
                 type: "condition",
@@ -102,6 +118,7 @@ PRAGMA user_version=1;
               { id: "rework", type: "human_gate" },
             ],
             edges: [
+              { source: "plan", target: "implement" },
               { source: "implement", target: "review" },
               { source: "review", target: "check" },
               { source: "check", target: "notify", branch: "true" },

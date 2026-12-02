@@ -11,6 +11,9 @@ const store = new Store(join(dir, "qa.db"), process.cwd());
 store.setSettings({ dispatcher_enabled: false });
 const agy = new MockAdapter([
   {
+    output: "技术规划已完成：拆分前后端验收模块，明确边界与测试清单。",
+  },
+  {
     output: JSON.stringify({
       passed: false,
       summary: "实现可用，需要人工确认上线边界。",
